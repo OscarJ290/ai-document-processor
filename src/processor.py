@@ -5,7 +5,7 @@ Description: Extracts structured data from PDFs, images and text files using Cla
              Outputs clean JSON and Excel reports. Zero templates needed.
 """
 
-import os, re, json, base64, logging, argparse
+import os, re, sys, json, base64, logging, argparse
 from pathlib import Path
 from datetime import datetime
 from dotenv import load_dotenv
@@ -25,6 +25,7 @@ MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 TEXT_EXTS  = {".txt", ".md", ".csv", ".json", ".xml", ".html"}
 PDF_EXT = ".pdf"
+SUPPORTED_EXTS = IMAGE_EXTS | TEXT_EXTS | {PDF_EXT}
 
 # A ```json ... ``` or ``` ... ``` fence wrapping the whole response.
 CODE_FENCE_RE = re.compile(r"```(?:json)?[ \t]*\n?(.*?)\n?[ \t]*```", re.DOTALL | re.IGNORECASE)
@@ -79,6 +80,8 @@ def strip_code_fence(text):
     return match.group(1).strip() if match else text
 
 def process_file(file_path, extraction_hint=""):
+    if file_path.suffix.lower() not in SUPPORTED_EXTS:
+        raise ValueError(f"unsupported file type '{file_path.suffix}'")
     log.info(f"Processing: {file_path.name}")
     messages = build_message(file_path, extraction_hint)
     raw = call_claude(messages, system=SYSTEM_PROMPT)
@@ -90,6 +93,34 @@ def process_file(file_path, extraction_hint=""):
     data["_source_file"] = file_path.name
     data["_processed_at"] = datetime.now().isoformat()
     return data
+
+def collect_files(target):
+    """Return the files to process: the target itself, or the supported files in a folder."""
+    if not target.is_dir():
+        return [target]
+    files = []
+    for f in sorted(target.iterdir()):
+        if not f.is_file():
+            continue
+        if f.name.startswith("."):
+            log.warning(f"Skipping hidden file: {f.name}")
+            continue
+        if f.suffix.lower() not in SUPPORTED_EXTS:
+            log.warning(f"Skipping unsupported file type: {f.name}")
+            continue
+        files.append(f)
+    return files
+
+def process_batch(files, extraction_hint=""):
+    """Process each file on its own; a failure is recorded in results and the batch goes on."""
+    results = []
+    for f in files:
+        try:
+            results.append(process_file(f, extraction_hint))
+        except Exception as e:
+            log.error(f"Failed: {f.name}: {type(e).__name__}: {e}")
+            results.append({"_source_file": f.name, "_error": f"{type(e).__name__}: {e}"})
+    return results
 
 def flatten(d, prefix=""):
     result = {}
@@ -122,13 +153,22 @@ def save_outputs(results, label="extraction"):
     log.info(f"Saved: {json_path} | {xlsx_path}")
     return {"json": json_path, "xlsx": xlsx_path}
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser(description="AI Document Processor — Claude API")
     parser.add_argument("input", help="Path to file or directory")
     parser.add_argument("--hint", default="", help="Extraction focus hint")
     parser.add_argument("--label", default="extraction")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     target = Path(args.input).resolve()
-    results = [process_file(f, args.hint) for f in target.iterdir() if f.is_file()] if target.is_dir() else [process_file(target, args.hint)]
+    files = collect_files(target)
+    if not files:
+        log.error(f"No supported files found in {target}")
+        return 1
+    results = process_batch(files, args.hint)
+    failed = sum(1 for r in results if "_error" in r)
     paths = save_outputs(results, args.label)
-    print(f"\n✅ Processed {len(results)} document(s)\n   JSON  -> {paths['json']}\n   Excel -> {paths['xlsx']}")
+    print(f"\nProcessed {len(results)} document(s): {len(results) - failed} ok, {failed} failed\n   JSON  -> {paths['json']}\n   Excel -> {paths['xlsx']}")
+    return 1 if failed else 0
+
+if __name__ == "__main__":
+    sys.exit(main())
