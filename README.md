@@ -96,8 +96,8 @@ The tests never call the Claude API and need no API key. They use small syntheti
 
 * One API call per file, one file at a time. Large folders take a while and are billed per file.
 * No retries. A rate limit, timeout (60 seconds) or server error marks that file as failed, and you need to run it again.
-* The API limits request size (32 MB per request, and PDFs up to 600 pages) and also limits image size and dimensions. Files are sent base64 encoded, which makes them about a third larger, so a PDF well under 32 MB on disk can still be rejected.
-* The reply is capped at 2048 output tokens. A long document with many fields can be cut off, and the result then ends up in `raw_extraction`.
+* The API limits the size of each request, the number of PDF pages and the size and dimensions of images. The current limits are in the [PDF support documentation](https://platform.claude.com/docs/en/build-with-claude/pdf-support). Files are sent base64 encoded, which makes them about a third larger than on disk.
+* The reply is capped at 16000 output tokens, and that cap includes the model's thinking, which is billed as output. A very long document with many fields can still be cut off, and the result then ends up in `raw_extraction`.
 * The model can return text that is not JSON. That reply is kept in `raw_extraction` and not parsed into columns.
 * Text files are read as UTF 8, and bytes that cannot be decoded are dropped.
 
