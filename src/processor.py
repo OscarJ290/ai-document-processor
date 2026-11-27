@@ -107,7 +107,7 @@ def save_outputs(results, label="extraction"):
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     json_path = OUTPUT_DIR / f"{label}_{ts}.json"
-    json_path.write_text(json.dumps(results, indent=2, ensure_ascii=False))
+    json_path.write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
     df = pd.DataFrame([flatten(r) for r in results])
     xlsx_path = OUTPUT_DIR / f"{label}_{ts}.xlsx"
     with pd.ExcelWriter(xlsx_path, engine="openpyxl") as writer:
