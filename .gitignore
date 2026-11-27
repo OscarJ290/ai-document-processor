@@ -3,4 +3,6 @@ __pycache__/
 .env
 output/
 venv/
+.venv/
+.pytest_cache/
 sample_docs/
