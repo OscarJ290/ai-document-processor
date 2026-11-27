@@ -5,7 +5,7 @@ Description: Extracts structured data from PDFs, images and text files using Cla
              Outputs clean JSON and Excel reports. Zero templates needed.
 """
 
-import os, json, base64, logging, argparse
+import os, re, json, base64, logging, argparse
 from pathlib import Path
 from datetime import datetime
 from dotenv import load_dotenv
@@ -25,6 +25,9 @@ MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 TEXT_EXTS  = {".txt", ".md", ".csv", ".json", ".xml", ".html"}
 PDF_EXT = ".pdf"
+
+# A ```json ... ``` or ``` ... ``` fence wrapping the whole response.
+CODE_FENCE_RE = re.compile(r"```(?:json)?[ \t]*\n?(.*?)\n?[ \t]*```", re.DOTALL | re.IGNORECASE)
 
 SYSTEM_PROMPT = """You are a document data extraction expert.
 Extract ALL structured information from the provided document.
@@ -70,11 +73,16 @@ def build_message(file_path, extraction_hint=""):
     text = file_path.read_text(encoding="utf-8", errors="ignore")
     return [{"role": "user", "content": f"Extract all structured data from this document:\n\n{text}{hint_text}"}]
 
+def strip_code_fence(text):
+    text = text.strip()
+    match = CODE_FENCE_RE.fullmatch(text)
+    return match.group(1).strip() if match else text
+
 def process_file(file_path, extraction_hint=""):
     log.info(f"Processing: {file_path.name}")
     messages = build_message(file_path, extraction_hint)
     raw = call_claude(messages, system=SYSTEM_PROMPT)
-    clean = raw.strip().lstrip("```json").lstrip("```").rstrip("```").strip()
+    clean = strip_code_fence(raw)
     try:
         data = json.loads(clean)
     except json.JSONDecodeError:
