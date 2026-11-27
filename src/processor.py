@@ -40,8 +40,20 @@ def call_claude(messages, system=""):
     if system:
         payload["system"] = system
     resp = requests.post(CLAUDE_API, headers={"x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"}, json=payload, timeout=60)
-    resp.raise_for_status()
-    return resp.json()["content"][0]["text"]
+    if resp.status_code >= 400:
+        try:
+            err = resp.json().get("error", {})
+            detail = f"{err.get('type', 'error')}: {err.get('message', '')}"
+        except ValueError:
+            detail = resp.text[:500]
+        detail = detail.replace(api_key, "[redacted]")
+        raise requests.HTTPError(f"Claude API returned HTTP {resp.status_code}: {detail}", response=resp)
+    body = resp.json()
+    # The response can hold thinking blocks before the text, so collect only text blocks.
+    texts = [block["text"] for block in body.get("content", []) if block.get("type") == "text"]
+    if not texts:
+        raise RuntimeError(f"Claude API returned no text (stop_reason: {body.get('stop_reason')})")
+    return "".join(texts)
 
 def encode_file(path):
     ext = path.suffix.lower()
