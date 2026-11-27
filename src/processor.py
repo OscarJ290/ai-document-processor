@@ -8,17 +8,20 @@ Description: Extracts structured data from PDFs, images and text files using Cla
 import os, json, base64, logging, argparse
 from pathlib import Path
 from datetime import datetime
+from dotenv import load_dotenv
 import requests
 import pandas as pd
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
+
+load_dotenv()
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 log = logging.getLogger(__name__)
 
 OUTPUT_DIR = Path(__file__).parent.parent / "output"
 CLAUDE_API = "https://api.anthropic.com/v1/messages"
-MODEL = "claude-sonnet-4-20250514"
+MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 TEXT_EXTS  = {".txt", ".md", ".csv", ".json", ".xml", ".html"}
 PDF_EXT = ".pdf"
