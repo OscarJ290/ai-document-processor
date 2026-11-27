@@ -40,7 +40,7 @@ def call_claude(messages, system=""):
     api_key = os.getenv("ANTHROPIC_API_KEY")
     if not api_key:
         raise EnvironmentError("ANTHROPIC_API_KEY not set.")
-    payload = {"model": MODEL, "max_tokens": 2048, "messages": messages}
+    payload = {"model": MODEL, "max_tokens": 16000, "messages": messages}
     if system:
         payload["system"] = system
     resp = requests.post(CLAUDE_API, headers={"x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"}, json=payload, timeout=60)
