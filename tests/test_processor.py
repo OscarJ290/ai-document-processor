@@ -167,6 +167,55 @@ def test_default_model_when_env_not_set(monkeypatch, reload_processor):
     assert module.MODEL == "claude-sonnet-5-5"
 
 
+# ANTHROPIC_TIMEOUT
+
+
+def sent_timeout(monkeypatch):
+    """Call Claude with a fake requests.post and return the timeout it received."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-not-real")
+    sent = {}
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        sent["timeout"] = timeout
+        return FakeResponse(200, {"content": [{"type": "text", "text": "{}"}], "stop_reason": "end_turn"})
+
+    monkeypatch.setattr(requests, "post", fake_post)
+    processor.call_claude([{"role": "user", "content": "hi"}])
+    return sent["timeout"]
+
+
+def test_default_timeout_is_300_seconds(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_TIMEOUT", raising=False)
+    assert sent_timeout(monkeypatch) == 300
+
+
+@pytest.mark.parametrize("raw, expected", [("45", 45.0), ("600", 600.0), ("1.5", 1.5)])
+def test_anthropic_timeout_env_changes_timeout(monkeypatch, raw, expected):
+    monkeypatch.setenv("ANTHROPIC_TIMEOUT", raw)
+    assert sent_timeout(monkeypatch) == expected
+
+
+@pytest.mark.parametrize("raw", ["abc", "300s", "", "0", "-5", "nan", "inf"])
+def test_invalid_timeout_fails_before_any_request(monkeypatch, raw):
+    # The autouse block_network fixture raises RuntimeError if a request is made.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-not-real")
+    monkeypatch.setenv("ANTHROPIC_TIMEOUT", raw)
+    with pytest.raises(ValueError, match="ANTHROPIC_TIMEOUT must be a positive number"):
+        processor.call_claude([{"role": "user", "content": "hi"}])
+
+
+def test_invalid_timeout_stops_the_run_without_output(tmp_path, monkeypatch, output_dir, caplog):
+    f = tmp_path / "a.txt"
+    f.write_text("a", encoding="utf-8")
+    calls = []
+    monkeypatch.setattr(processor, "call_claude", lambda messages, system="": calls.append(1) or "{}")
+    monkeypatch.setenv("ANTHROPIC_TIMEOUT", "abc")
+    assert processor.main([str(f)]) == 1
+    assert calls == []
+    assert not output_dir.exists()
+    assert "ANTHROPIC_TIMEOUT must be a positive number of seconds, got 'abc'." in caplog.text
+
+
 # f. missing API key
 
 

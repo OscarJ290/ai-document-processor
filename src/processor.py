@@ -5,7 +5,7 @@ Description: Extracts structured data from PDFs, images and text files using Cla
              Outputs clean JSON and Excel reports. Zero templates needed.
 """
 
-import os, re, sys, json, base64, logging, argparse
+import os, re, sys, json, math, base64, logging, argparse
 from pathlib import Path
 from datetime import datetime
 from dotenv import load_dotenv
@@ -22,6 +22,7 @@ log = logging.getLogger(__name__)
 OUTPUT_DIR = Path(__file__).parent.parent / "output"
 CLAUDE_API = "https://api.anthropic.com/v1/messages"
 MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")
+DEFAULT_TIMEOUT = 300  # seconds
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 TEXT_EXTS  = {".txt", ".md", ".csv", ".json", ".xml", ".html"}
 PDF_EXT = ".pdf"
@@ -36,6 +37,19 @@ Return ONLY a valid JSON object — no markdown, no explanation.
 Use snake_case keys. Group related fields into nested objects.
 If a value is not found, use null. Always include a "document_type" field."""
 
+def get_timeout():
+    """Return the API timeout in seconds, taken from ANTHROPIC_TIMEOUT when it is set."""
+    raw = os.getenv("ANTHROPIC_TIMEOUT")
+    if raw is None:
+        return DEFAULT_TIMEOUT
+    try:
+        timeout = float(raw)
+    except ValueError:
+        timeout = math.nan
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError(f"ANTHROPIC_TIMEOUT must be a positive number of seconds, got {raw!r}.")
+    return timeout
+
 def call_claude(messages, system=""):
     api_key = os.getenv("ANTHROPIC_API_KEY")
     if not api_key:
@@ -43,7 +57,7 @@ def call_claude(messages, system=""):
     payload = {"model": MODEL, "max_tokens": 16000, "messages": messages}
     if system:
         payload["system"] = system
-    resp = requests.post(CLAUDE_API, headers={"x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"}, json=payload, timeout=60)
+    resp = requests.post(CLAUDE_API, headers={"x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"}, json=payload, timeout=get_timeout())
     if resp.status_code >= 400:
         try:
             err = resp.json().get("error", {})
@@ -159,6 +173,11 @@ def main(argv=None):
     parser.add_argument("--hint", default="", help="Extraction focus hint")
     parser.add_argument("--label", default="extraction")
     args = parser.parse_args(argv)
+    try:
+        get_timeout()  # stop before processing any file if the setting is invalid
+    except ValueError as e:
+        log.error(str(e))
+        return 1
     target = Path(args.input).resolve()
     files = collect_files(target)
     if not files:

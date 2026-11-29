@@ -40,6 +40,7 @@ Settings are read from environment variables, or from the `.env` file in the pro
 
 * `ANTHROPIC_API_KEY` (required): your Anthropic API key.
 * `ANTHROPIC_MODEL` (optional): the Claude model to use. The default is `claude-sonnet-5-5`, chosen on 26 Nov 2026.
+* `ANTHROPIC_TIMEOUT` (optional): how many seconds to wait for the API before giving up on a file. The default is `300`. It must be a positive number (for example `120` or `600`). With any other value, including an empty one, the tool logs an error and exits with code 1 without processing any file.
 
 ## Usage
 
@@ -95,7 +96,7 @@ The tests never call the Claude API and need no API key. They use small syntheti
 ## Known limitations
 
 * One API call per file, one file at a time. Large folders take a while and are billed per file.
-* No retries. A rate limit, timeout (60 seconds) or server error marks that file as failed, and you need to run it again.
+* No retries. A rate limit, timeout (300 seconds unless you change `ANTHROPIC_TIMEOUT`) or server error marks that file as failed, and you need to run it again.
 * The API limits the size of each request, the number of PDF pages and the size and dimensions of images. The current limits are in the [PDF support documentation](https://platform.claude.com/docs/en/build-with-claude/pdf-support). Files are sent base64 encoded, which makes them about a third larger than on disk.
 * The reply is capped at 16000 output tokens, and that cap includes the model's thinking, which is billed as output. A very long document with many fields can still be cut off, and the result then ends up in `raw_extraction`.
 * The model can return text that is not JSON. That reply is kept in `raw_extraction` and not parsed into columns.
